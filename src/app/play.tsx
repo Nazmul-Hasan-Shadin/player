@@ -10,6 +10,14 @@ import {
   SkipBack,
   SkipForward,
 } from "lucide-react";
+import { useAppDispatch, useAppSelector } from "@/Redux/hooks";
+import {
+  markVideoCompleted,
+  resetProgressIfNewVideo,
+  setCurrentTime,
+  setMaxProgressPercent,
+} from "@/Redux/feature/videoSlice";
+import { Course } from "./page";
 
 declare global {
   interface Window {
@@ -18,7 +26,13 @@ declare global {
   }
 }
 
-export function YouTubePlayer({ videoId }: { videoId: string }) {
+export function YouTubePlayer({
+  videoId,
+  onVideoEnd,
+}: {
+  videoId: string;
+  onVideoEnd: any;
+}) {
   const playerRef = useRef<any>(null);
   const iframeRef = useRef<HTMLDivElement>(null);
 
@@ -26,11 +40,22 @@ export function YouTubePlayer({ videoId }: { videoId: string }) {
   const [isReady, setIsReady] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+
+  const [duration, setDuration] = useState(0); //db
   const [volume, setVolume] = useState(100);
-  const [maxProgressPercent, setMaxProgressPercent] = useState(0);
+  // const [maxProgressPercent, setMaxProgressPercent] = useState(0); //db
   const [isEnded, setIsEnded] = useState(false);
+
+  const dispatch = useAppDispatch();
+
+  const currentTime = useAppSelector((state) => state.videoSlice.currentTime);
+  const maxProgressPercent = useAppSelector(
+    (state) => state.videoSlice.maxProgressPercent
+  );
+
+  const completedVideo = useAppSelector(
+    (state) => state.videoSlice.completedVideos
+  );
 
   useEffect(() => setMounted(true), []);
 
@@ -75,6 +100,17 @@ export function YouTubePlayer({ videoId }: { videoId: string }) {
           } else if (event.data === window.YT.PlayerState.PAUSED) {
             setIsPlaying(false);
           } else if (event.data === window.YT.PlayerState.ENDED) {
+            console.log(event, "event");
+            const percentage =
+              (playerRef.current.getCurrentTime() / duration) * 100;
+            // if (percentage >= 99 && !isEnded) {
+            //   dispatch(
+            //     markVideoCompleted({ userId: "user1", videoId: videoId })
+            //   );
+            //   setIsEnded(true);
+            //   onVideoEnd();
+            // }
+
             setIsPlaying(false);
             setIsEnded(true);
           }
@@ -88,6 +124,7 @@ export function YouTubePlayer({ videoId }: { videoId: string }) {
     if (isReady && playerRef.current) {
       playerRef.current.loadVideoById(videoId);
       setCurrentTime(0);
+      dispatch(resetProgressIfNewVideo(videoId));
       setIsEnded(false);
     }
   }, [videoId, isReady]);
@@ -99,11 +136,23 @@ export function YouTubePlayer({ videoId }: { videoId: string }) {
     const interval = setInterval(() => {
       if (playerRef.current) {
         const time = playerRef.current.getCurrentTime() || 0;
-        setCurrentTime(time);
+        const dur = playerRef.current.getDuration() || duration;
 
-        if (duration > 0) {
-          const percent = (time / duration) * 100;
-          if (percent > maxProgressPercent) setMaxProgressPercent(percent);
+        dispatch(setCurrentTime(time));
+
+        if (dur > 0) {
+          const percent = (time / dur) * 100;
+          console.log(percent, "video percent");
+
+          if (percent > maxProgressPercent) {
+            dispatch(setMaxProgressPercent(percent));
+          }
+
+          if (percent >= 98 && !isEnded) {
+            dispatch(markVideoCompleted({ userId: "user1", videoId: videoId }));
+            setIsEnded(true);
+            onVideoEnd();
+          }
         }
       }
     }, 500);
@@ -137,14 +186,24 @@ export function YouTubePlayer({ videoId }: { videoId: string }) {
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newTime = Number(e.target.value);
-    const allowedTime = (maxProgressPercent / 100) * duration;
 
-    if (newTime > allowedTime) {
-      playerRef.current.seekTo(allowedTime, true);
-      setCurrentTime(allowedTime);
-    } else {
+    // এই ভিডিওটা completed কিনা চেক করো
+    const isVideoCompleted = completedVideo
+      .find((u) => u.userId === "user1")
+      ?.videoId.includes(videoId);
+
+    if (isVideoCompleted) {
       playerRef.current.seekTo(newTime, true);
-      setCurrentTime(newTime);
+      dispatch(setCurrentTime(newTime));
+    } else {
+      const allowedTime = (maxProgressPercent / 100) * duration;
+      if (newTime > allowedTime) {
+        playerRef.current.seekTo(allowedTime, true);
+        dispatch(setCurrentTime(allowedTime));
+      } else {
+        playerRef.current.seekTo(newTime, true);
+        dispatch(setCurrentTime(newTime));
+      }
     }
   };
 
@@ -157,7 +216,9 @@ export function YouTubePlayer({ videoId }: { videoId: string }) {
 
   const formatTime = (seconds: number) => {
     const m = Math.floor(seconds / 60);
-    const s = Math.floor(seconds % 60).toString().padStart(2, "0");
+    const s = Math.floor(seconds % 60)
+      .toString()
+      .padStart(2, "0");
     return `${m}:${s}`;
   };
 
@@ -165,13 +226,13 @@ export function YouTubePlayer({ videoId }: { videoId: string }) {
 
   return (
     <div className="w-full h-full bg-black rounded-xl overflow-hidden shadow-lg relative group">
+      video
       <div ref={iframeRef} className="w-full h-full aspect-video" />
-
       <div>
         {!isEnded ? (
           <div className="fixed bottom-0 left-0 w-full bg-transparent group-hover:bg-white text-white group-hover:text-purple-600 p-4 flex gap-2 items-center overflow-hidden rounded-b-xl transition-all ease-in-out duration-100">
             <button onClick={togglePlay} className="p-2 rounded-full">
-              {isPlaying ? <CirclePause /> : <Play />}
+              {isPlaying ? <CirclePause className="text-6xl" /> : <Play />}
             </button>
 
             <div className="flex items-center gap-2 flex-1">
@@ -234,33 +295,93 @@ interface ModuleData {
   module: Module[];
 }
 
-export default function VideoData({ module }: ModuleData) {
-  if (!module || module.length === 0) return null;
+//=====module
 
-  const firstVideo = module[0];
-  const [videoId, setVideoId] = useState(firstVideo.video_id);
+export default function VideoData({ module }: { module: Course }) {
+  const completedVideos = useAppSelector(
+    (state) => state.videoSlice.completedVideos
+  );
+  if (!module || module.modules.length === 0) return null;
 
-  const currentVideo = module.find((vid) => vid.video_id === videoId) || firstVideo;
+  const firstModule = module.modules[0];
+  const firstModuleVideo = module.modules[0].videos[0];
+
+  const [videoId, setVideoId] = useState(firstModuleVideo.video_id);
+
+  const currentVideo =
+    module.modules[0].videos.find((vid) => vid.video_id === videoId) ||
+    firstModuleVideo;
+
+  const playNextVideo = () => {
+    let found = false;
+    for (let m of module.modules) {
+      for (let v of m.videos) {
+        if (found) {
+          setVideoId(v.video_id);
+          return;
+        }
+        if (v.video_id === videoId) {
+          found = true;
+        }
+      }
+    }
+    console.log("No next video available");
+  };
 
   return (
     <div className="flex justify-between items-start max-lg:flex-col gap-10 mt-20">
       <div className="w-[60%] bg-white/5 backdrop-blur-2xl rounded-2xl min-h-80">
-        <YouTubePlayer videoId={videoId} />
+        <YouTubePlayer onVideoEnd={playNextVideo} videoId={videoId} />
       </div>
 
       <div className="w-[40%] bg-purple-600/10 backdrop-blur-2xl rounded-2xl min-h-80 p-4">
         <h2 className="text-xl font-bold mb-4">{currentVideo.title}</h2>
-        <p>{currentVideo.description}</p>
 
         <div className="mt-6 space-y-2">
-          {module.map((vid) => (
-            <button
-              key={vid.id}
-              onClick={() => setVideoId(vid.video_id)}
+          {module.modules.map((module) => (
+            <h1
+              key={module.id}
+              // onClick={() => setVideoId(vid.video_id)}
               className="p-2 bg-white/10 rounded w-full text-left hover:bg-white/20"
             >
-              {vid.title}
-            </button>
+              {module.id} :{module.title}
+              <ul className="ml-5">
+                {module.videos.map((video, index) => {
+                  return (
+                    <span className="flex gap-4" key={video.id}>
+                      {video.order}
+                      <li
+                        className="border block hover:bg-amber-700"
+                        key={video.id}
+                      >
+                        <button
+                          className="block"
+                          onClick={() => {
+                            if (index > 0) {
+                              const prevVideo = module.videos[index - 1];
+
+                              const isPrevCompleted = completedVideos
+                                .find((u) => u.userId === "user1")
+                                ?.videoId.includes(prevVideo.video_id);
+
+                              if (!isPrevCompleted) {
+                                alert(
+                                  "Please complete the previous video first!"
+                                );
+                                return;
+                              }
+                              setVideoId(video.video_id);
+                            }
+                          }}
+                        >
+                          {video.title}
+                        </button>
+                      </li>
+                    </span>
+                  );
+                })}
+              </ul>
+            </h1>
           ))}
         </div>
       </div>
