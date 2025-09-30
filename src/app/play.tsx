@@ -100,17 +100,6 @@ export function YouTubePlayer({
           } else if (event.data === window.YT.PlayerState.PAUSED) {
             setIsPlaying(false);
           } else if (event.data === window.YT.PlayerState.ENDED) {
-            console.log(event, "event");
-            const percentage =
-              (playerRef.current.getCurrentTime() / duration) * 100;
-            // if (percentage >= 99 && !isEnded) {
-            //   dispatch(
-            //     markVideoCompleted({ userId: "user1", videoId: videoId })
-            //   );
-            //   setIsEnded(true);
-            //   onVideoEnd();
-            // }
-
             setIsPlaying(false);
             setIsEnded(true);
           }
@@ -186,8 +175,6 @@ export function YouTubePlayer({
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newTime = Number(e.target.value);
-
-    // এই ভিডিওটা completed কিনা চেক করো
     const isVideoCompleted = completedVideo
       .find((u) => u.userId === "user1")
       ?.videoId.includes(videoId);
@@ -196,6 +183,7 @@ export function YouTubePlayer({
       playerRef.current.seekTo(newTime, true);
       dispatch(setCurrentTime(newTime));
     } else {
+      //allow skip that until watched by user
       const allowedTime = (maxProgressPercent / 100) * duration;
       if (newTime > allowedTime) {
         playerRef.current.seekTo(allowedTime, true);

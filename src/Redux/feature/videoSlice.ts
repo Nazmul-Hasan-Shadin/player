@@ -10,7 +10,7 @@ interface VideoState {
 
 const initialState: VideoState = {
   currentTime: 0,
-  currentVideoId:null,
+  currentVideoId: null,
   maxProgressPercent: 0,
   completedVideos: [],
 };
@@ -32,8 +32,8 @@ export const videoSlice = createSlice({
     ) {
       const { userId, videoId } = action.payload;
       const user = state.completedVideos.find((u) => u.userId === userId);
-      console.log(videoId,user,userId,'ball');
-      
+      console.log(videoId, user, userId, "ball");
+
       if (user) {
         if (!user.videoId.includes(videoId)) {
           user.videoId.push(videoId);
@@ -44,11 +44,10 @@ export const videoSlice = createSlice({
     },
 
     resetProgressIfNewVideo: (state, action: PayloadAction<string>) => {
-     
       if (state.currentVideoId !== action.payload) {
         state.currentVideoId = action.payload;
-        console.log('set done ');
-        
+        console.log("set done ");
+
         state.currentTime = 0;
         state.maxProgressPercent = 0;
       }
@@ -57,7 +56,11 @@ export const videoSlice = createSlice({
 });
 
 // Action creators are generated for each case reducer function
-export const { setMaxProgressPercent, setCurrentTime, markVideoCompleted,resetProgressIfNewVideo} =
-  videoSlice.actions;
+export const {
+  setMaxProgressPercent,
+  setCurrentTime,
+  markVideoCompleted,
+  resetProgressIfNewVideo,
+} = videoSlice.actions;
 
 export default videoSlice.reducer;
